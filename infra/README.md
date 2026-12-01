@@ -137,15 +137,20 @@ ssh -i ls-temp-key ubuntu@<static-ip>
 access, append an operator public key to `~ubuntu/.ssh/authorized_keys` over a temporary
 session, then delete the temporary files. Never reuse repo deploy keys for shell access.
 
-Both instances answer to the `amazon-lightsail-staging` AWS profile:
+Both instances answer to the `amazon-lightsail-staging` AWS profile. Look up an instance's
+address when you need it. It changes whenever the instance's static IP is replaced.
 
-| Instance | Address | Access |
-|---|---|---|
-| `amazon-fyc-staging` | `ssh amazon-fyc-stage` (32.188.183.9) | durable operator key |
-| `amazon-fyc-production` | `ubuntu@100.23.126.114` | no alias or stored key: fetch a temporary pair each session |
+```bash
+aws lightsail get-instance --region us-west-2 --instance-name amazon-fyc-production \
+  --query instance.publicIpAddress --output text
+```
 
-The tfstate address for production (184.32.228.99) is stale; do not probe it. Production
-shell access is granted per release by the driver.
+| Instance | Access |
+|---|---|
+| `amazon-fyc-staging` | `ssh amazon-fyc-stage`, durable operator key |
+| `amazon-fyc-production` | no alias or stored key: fetch a temporary pair each session |
+
+Production shell access is granted per release by the driver.
 
 ### Apply RSVP migrations on an instance
 
