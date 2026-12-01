@@ -10,7 +10,7 @@ so a leaked or misused key reaches only its own job. Each profile has its own pa
 | `amazon-lightsail-backup` | [backup.md](iam/backup.md) | Read backup state; take instance and database snapshots | `us-west-2` |
 | `amazon-gateway-deploy` | [gateway-deploy.md](iam/gateway-deploy.md) | Read the Indee gateway; deploy its one function and layer | `us-west-2` |
 | `amazon-observability-read` | [observability-read.md](iam/observability-read.md) | Read metrics, costs, flat-rate plans, and the CloudFront and WAF logs | `us-east-1`, `us-west-2` |
-| `amazon-cdn-move` | in `_docs`, `platform/plans/archive/20261123-cloudfront-pro-move/iam-policy.md` | The CloudFront distributions, WAF and DNS work from the CDN move | `us-east-1` |
+| `amazon-cdn-manage` | [cdn-manage.md](iam/cdn-manage.md) | Run the four FYC CloudFront distributions, their WAF rules, byte alarms and origin DNS records | `us-east-1` |
 
 ## Rules for every profile
 
@@ -29,5 +29,5 @@ so a leaked or misused key reaches only its own job. Each profile has its own pa
 - Snapshot before a risky change: `amazon-lightsail-backup`.
 - Gateway deploys: `amazon-gateway-deploy`.
 - Traffic, load, cost, plan size, alarms input, or log questions: `amazon-observability-read`.
-- CloudFront or WAF settings: `amazon-cdn-move`. It is the only key that reads distribution
-  settings, which hold the origin secret.
+- CloudFront, WAF, byte alarms, or the origin DNS records: `amazon-cdn-manage`. It is the only
+  key that reads distribution settings, which hold the origin secret.
