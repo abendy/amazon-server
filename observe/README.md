@@ -119,25 +119,65 @@ The sites' dashboard widget and weekly email read it.
 
 ## Set up
 
-1. Create the `amazon-observability-read` profile ([its page](../infra/iam/observability-read.md)).
-2. Copy `config.example.json` to `config.json` in this directory and fill it in: the production
-   instance, each site's distribution, web ACL and access-log group, and the databases.
-   `data_dir` is an absolute path outside the repo. `config.json` is ignored by Git.
-   `fyc_services` (optional) lists the Cost Explorer services that hold only FYC resources;
-   it defaults to Amazon Lightsail and CloudFront Flat-Rate Plans. `tagged_services` and
-   `cost_tag` are below.
-3. For the sites to show the reports, create the bucket and the
-   `amazon-observability-reports-write` profile
-   ([its page](../infra/iam/observability-reports.md)) and fill in `upload`: the profile,
-   bucket, region and prefix. Leave `upload` out to keep everything on this machine.
+The dashboard runs on the devbox; the sites only read what it uploads. Nothing here needs an
+ID written down: `run.py init` reads every name from the account. Do these in order.
+
+**AWS, once, as an IAM administrator:**
+
+1. Create the read profile `amazon-observability-read` on the devbox
+   ([its page](../infra/iam/observability-read.md)). It finds the config's names and reads the
+   data.
+2. Create the report bucket, tagged `purpose` = `observe-reports`, and its two keys
+   ([their page](../infra/iam/observability-reports.md)). Store the write key on the devbox as
+   the profile `amazon-observability-reports-write`. The read key goes only into the sites'
+   `.env` (step 7).
+3. Tag FYC's WAF and Route 53 resources for cost ("Cost tags" below).
+
+**The devbox:**
+
+4. Write the config. `--data-dir` is an absolute folder outside the repo for the day files and
+   pages:
+
+   ```bash
+   python3 /abs/path/_server/observe/run.py init --data-dir /abs/path/observe-data
+   ```
+
+   It writes `config.json` beside `run.py` (Git ignores it) and prints what it found:
+   - **Instance:** the Lightsail instance tagged `System` = `amazon-fyc` and
+     `Environment` = `production`.
+   - **Sites:** one per active CloudFront flat-rate plan whose web ACL is named
+     `fyc-<site>`. The plan pairs the distribution with its ACL, and the access-log group is
+     `fyc-<site>-access`.
+   - **Databases:** every Lightsail managed database in `us-west-2`.
+   - **Upload:** the one bucket tagged `purpose` = `observe-reports`. Without it, `init` says
+     why and leaves `upload` out; the page and reports then stay on the devbox.
+
+   `config.example.json` shows every field. Run `init` again whenever any of these changes. It reads the names fresh and keeps
+   `data_dir`, the labels and the optional settings. Edit a label in `config.json` to rename
+   a line on the page. `fyc_services` (optional) lists the Cost Explorer services that hold
+   only FYC resources; it defaults to Amazon Lightsail and CloudFront Flat-Rate Plans.
+5. Collect, build and upload once: `run.py refresh`, then `run.py upload` ("Run" below).
+   Open `index.html` in the data folder.
+6. Schedule the two cron lines under "Run".
+
+**The servers:**
+
+7. Add the four `FYC_OBSERVE_*` lines to both sites' `.env` on each instance that should show
+   the reports ([the reports page](../infra/iam/observability-reports.md), "Site settings").
+8. Converge each instance ([`infra/README.md`](../infra/README.md), "Converge and status"). It
+   installs the plugin in both sites and, on production only, the weekly email cron.
+   Production converges from `master`, so this code must be on `master` first.
+9. Check: `sudo amazon-server-converge status` shows the `traffic reports` group with no
+   warning, and **Dashboard → FYC traffic** on each site shows the uploaded page.
 
 ### Cost tags (FYC's part of WAF and Route 53)
 
 Cost Explorer can split a shared service only by a cost-allocation tag. Someone with console
 access to the account does this once:
 
-1. Tag FYC's resources with the key and value in `cost_tag` (the example uses
-   `project` = `amazon-fyc`):
+1. Tag FYC's resources with the key and value in `cost_tag` (`init` writes
+   `project` = `amazon-fyc`). `tagged_services` (optional) names the shared services; it
+   defaults to AWS WAF and Amazon Route 53:
    - WAF (CloudFront scope, `us-east-1`): the FYC web ACLs, production and staging, and any
      ACL attached to an FYC distribution.
    - Route 53: the hosted zones for FYC's domains.
@@ -173,12 +213,18 @@ python3 run.py upload             # copy the page and the reports to the bucket
   `uploaded.json` in `data_dir` remembers what went up. The day files stay here: they hold
   full addresses.
 
-Run it from cron on the operator machine. The AWS CLI must be on cron's `PATH`:
+Run it from cron on the devbox. Cron's own `PATH` holds neither Homebrew nor a user-installed
+Python, and macOS's `/usr/bin/python3` is older than 3.11. So the crontab sets a `PATH` with the
+folders that `command -v aws python3` prints, and appends each run's output to a log:
 
 ```cron
-0 1 * * * python3 /abs/path/_server/observe/run.py refresh && python3 /abs/path/_server/observe/run.py upload
-0 2 * * 1 python3 /abs/path/_server/observe/run.py report && python3 /abs/path/_server/observe/run.py upload
+PATH=/abs/path/to/python/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin
+0 1 * * * python3 /abs/path/_server/observe/run.py refresh >> /abs/path/observe-data/cron.log 2>&1 && python3 /abs/path/_server/observe/run.py upload >> /abs/path/observe-data/cron.log 2>&1
+0 2 * * 1 python3 /abs/path/_server/observe/run.py report >> /abs/path/observe-data/cron.log 2>&1 && python3 /abs/path/_server/observe/run.py upload >> /abs/path/observe-data/cron.log 2>&1
 ```
+
+Cron reads these times in the devbox's local time zone. Install the lines with
+`crontab - < file`, after `crontab -l` shows what is already there.
 
 A first collect of two weeks takes about nine minutes, mostly waiting on Logs Insights. Later
 runs read only today and any unfinished day.

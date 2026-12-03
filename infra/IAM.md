@@ -9,7 +9,7 @@ so a leaked or misused key reaches only its own job. Each profile has its own pa
 | `amazon-lightsail-staging` | [terraform-staging.md](iam/terraform-staging.md) | Terraform for the Lightsail instance, static IP and ports; short-lived SSH access | `us-west-2` |
 | `amazon-lightsail-backup` | [backup.md](iam/backup.md) | Read backup state; take instance and database snapshots | `us-west-2` |
 | `amazon-gateway-deploy` | [gateway-deploy.md](iam/gateway-deploy.md) | Read the Indee gateway; deploy its one function and layer | `us-west-2` |
-| `amazon-observability-read` | [observability-read.md](iam/observability-read.md) | Read metrics, costs, flat-rate plans, and the CloudFront and WAF logs | `us-east-1`, `us-west-2` |
+| `amazon-observability-read` | [observability-read.md](iam/observability-read.md) | Read metrics, costs, flat-rate plans, and the CloudFront and WAF logs; find the dashboard config's names | `us-east-1`, `us-west-2` |
 | `amazon-observability-reports-write` | [observability-reports.md](iam/observability-reports.md) | Upload the traffic dashboard and weekly reports to their private bucket | the bucket's region |
 | `amazon-observability-reports-read` | [observability-reports.md](iam/observability-reports.md) | The sites' key, in each site's `.env`: read the reports back for wp-admin | the bucket's region |
 | `amazon-cdn-manage` | [cdn-manage.md](iam/cdn-manage.md) | Run the four FYC CloudFront distributions, their WAF rules, byte alarms and origin DNS records | `us-east-1` |

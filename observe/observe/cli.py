@@ -1,4 +1,4 @@
-"""Command line: collect, build, both, a weekly report, or an upload to the report bucket."""
+"""Command line: write the config, collect, build, both, a weekly report, or an upload."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import subprocess
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from . import collect, config, page, publish, report
+from . import collect, config, discover, page, publish, report
 from .aws import Aws
 from .model import load_costs, load_days, observed_until
 
@@ -25,7 +25,9 @@ def main(argv: list[str] | None = None) -> int:
         The exit status.
     """
     parser = argparse.ArgumentParser(prog="run.py", description=__doc__)
-    parser.add_argument("command", choices=("collect", "build", "refresh", "report", "upload"))
+    parser.add_argument(
+        "command", choices=("init", "collect", "build", "refresh", "report", "upload")
+    )
     parser.add_argument("--config", type=Path, default=HERE / "config.json")
     parser.add_argument(
         "--since",
@@ -41,7 +43,19 @@ def main(argv: list[str] | None = None) -> int:
         "--week",
         help="ISO week to report, such as 2026-W49 (default: the last whole week, once)",
     )
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        help="init: absolute folder for the day files and pages (default: the config's own)",
+    )
+    parser.add_argument(
+        "--profile",
+        default="amazon-observability-read",
+        help="init: the read-only AWS profile that finds the config's names",
+    )
     args = parser.parse_args(argv)
+    if args.command == "init":
+        return _init(args.config, args.data_dir, args.profile)
     cfg = config.load(args.config)
     now = datetime.now(UTC)
     if args.command in ("collect", "refresh"):
@@ -66,6 +80,39 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         for target in publish.upload(cfg.upload, cfg.data_dir):
             print(f"uploaded {target}")
+    return 0
+
+
+def _init(path: Path, data_dir: Path | None, profile: str) -> int:
+    """Writes the config from what the read profile finds, keeping the old config's choices."""
+    old = json.loads(path.read_text()) if path.exists() else {}
+    folder = data_dir or (Path(old["data_dir"]) if "data_dir" in old else None)
+    if folder is None or not folder.is_absolute():
+        print("init needs --data-dir with an absolute path")
+        return 1
+    try:
+        cfg, notes = discover.build(
+            Aws(profile),
+            str(folder),
+            old.get("edge_region", "us-east-1"),
+            old.get("lightsail_region", "us-west-2"),
+            old,
+        )
+    except (discover.NotFound, RuntimeError) as failed:
+        print(f"init stopped: {failed}")
+        return 1
+    folder.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(cfg, indent=2) + "\n")
+    config.load(path)
+    print(f"wrote {path}")
+    print(f"instance: {cfg['instance']['name']}")
+    for site in cfg["sites"]:
+        print(f"site {site['key']}: {site['distribution_id']}, {site['web_acl']}")
+    print(f"databases: {', '.join(db['name'] for db in cfg['databases'])}")
+    if "upload" in cfg:
+        print(f"upload: {cfg['upload']['bucket']} ({cfg['upload']['region']})")
+    for note in notes:
+        print(note)
     return 0
 
 

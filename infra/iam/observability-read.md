@@ -17,6 +17,9 @@ work runs on it. It is separate from the Terraform, backup, gateway and CDN keys
 - **WAF:** the web ACLs' rules, sampled requests, logging setup and the addresses a rate rule is
   limiting right now.
 - **Alert routing:** SNS topics and their subscriptions, so an alarm's target can be checked.
+- **Finding the report bucket:** bucket names, and the tags of buckets in the account Regional
+  namespace, so `observe/run.py init` finds the bucket by its tag
+  ([`observability-reports.md`](observability-reports.md)).
 
 ## What it cannot do
 
@@ -25,7 +28,8 @@ work runs on it. It is separate from the Terraform, backup, gateway and CDN keys
   `ListDistributions` return each origin's custom headers, and the origin lockdown's
   `X-Origin-Auth` secret is one of them (see [`../README.md`](../README.md), "Origin lockdown").
   The distribution IDs are all a metrics read needs.
-- Read S3 objects, secrets, SSM parameters, database passwords or IAM. AWS's `ReadOnlyAccess`
+- Read or list S3 objects, or any bucket setting but tags. Read secrets, SSM parameters,
+  database passwords or IAM. AWS's `ReadOnlyAccess`
   policy reads several of these, so this profile does not use it.
 - Read log groups other than the two prefixes above.
 - Read a flat-rate plan's usage against its allowance. AWS has no API for that: the CloudFront
@@ -161,6 +165,18 @@ Name it `amazon-observability-read`.
       "Resource": "*"
     },
     {
+      "Sid": "BucketNames",
+      "Effect": "Allow",
+      "Action": "s3:ListAllMyBuckets",
+      "Resource": "*"
+    },
+    {
+      "Sid": "RegionalBucketTags",
+      "Effect": "Allow",
+      "Action": "s3:GetBucketTagging",
+      "Resource": "arn:aws:s3:::*-an"
+    },
+    {
       "Sid": "CallerIdentity",
       "Effect": "Allow",
       "Action": "sts:GetCallerIdentity",
@@ -181,6 +197,10 @@ Why each statement is there:
   write-scoped key.
 - `LogsFycGroups` limits queries and reads to the two log-group prefixes. The pattern also covers
   each group's streams.
+- `BucketNames` lists the account's bucket names, and nothing inside a bucket. AWS defines
+  `ListAllMyBuckets` without a resource type.
+- `RegionalBucketTags` reads tags only on buckets whose name ends `-an`: the account Regional
+  namespace, where the report bucket lives.
 - `WafFycAcls` limits rule and sample reads to the `fyc-*` web ACLs. Sampled requests and rate
   keys hold viewer addresses: keep their output out of tickets and chat.
 
@@ -191,7 +211,8 @@ AWS defines the actions in the authorization references for
 [Cost Explorer](https://docs.aws.amazon.com/service-authorization/latest/reference/list_ce.html),
 [Budgets](https://docs.aws.amazon.com/service-authorization/latest/reference/list_budgets.html),
 [Pricing Plan Manager](https://docs.aws.amazon.com/service-authorization/latest/reference/list_pricing-plan-manager.html),
-[WAF V2](https://docs.aws.amazon.com/service-authorization/latest/reference/list_wafv2.html) and
+[WAF V2](https://docs.aws.amazon.com/service-authorization/latest/reference/list_wafv2.html),
+[S3](https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazons3.html) and
 [SNS](https://docs.aws.amazon.com/service-authorization/latest/reference/list_sns.html).
 
 ## Create the group, user, and profile
@@ -220,6 +241,9 @@ aws lightsail get-relational-database-metric-data --profile amazon-observability
   --period 3600 --start-time "$(date -u -d '-1 day' +%FT%TZ)" --end-time "$(date -u +%FT%TZ)" \
   --unit Percent --statistics Average Maximum
 ```
+
+On the devbox, `python3 observe/run.py init --data-dir <folder>` proves the rest: it prints the
+instance, sites, databases and report bucket the key found, or the read it was refused.
 
 ## Reading plan usage
 

@@ -31,13 +31,15 @@ sites' virtual-hosted HTTPS requests work, and the plugin accepts it. AWS's page
 
 1. S3 → Create bucket. **Bucket namespace:** Account Regional namespace. Enter the prefix
    `<prefix>`; the console adds `-<account-id>-<region>-an`. Note the full name: it is
-   `<bucket>` everywhere below, in both policies, `observe/config.json` and each site's
-   `.env`.
+   `<bucket>` everywhere below, in both policies and each site's `.env`. The devbox finds it
+   by its tag (step 5).
 2. **Block all public access:** on (all four settings).
 3. **Object ownership:** ACLs disabled (bucket owner enforced), the default.
 4. **Default encryption:** SSE-S3 (Amazon S3 managed keys), with the bucket key on. SSE-S3 needs
    no KMS permission in either policy; an SSE-KMS key would.
-5. **Tags:** `project` = `amazon-fyc`.
+5. **Tags:** `project` = `amazon-fyc`, and `purpose` = `observe-reports`. `run.py init` on the
+   devbox finds the bucket by the `purpose` tag, so no document or config needs its name. A
+   bucket made before this tag existed: add it under Properties → Tags.
 6. No lifecycle rule: reports are kept for good, tens of MB a year.
 
 The same steps from the CLI, with an administrator profile. The CLI doesn't add the suffix:
@@ -50,7 +52,8 @@ aws s3api put-public-access-block --bucket <bucket> --public-access-block-config
   BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
 aws s3api put-bucket-encryption --bucket <bucket> --server-side-encryption-configuration \
   '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"},"BucketKeyEnabled":true}]}'
-aws s3api put-bucket-tagging --bucket <bucket> --tagging 'TagSet=[{Key=project,Value=amazon-fyc}]'
+aws s3api put-bucket-tagging --bucket <bucket> --tagging \
+  'TagSet=[{Key=project,Value=amazon-fyc},{Key=purpose,Value=observe-reports}]'
 ```
 
 The bucket gets no bucket policy: leave its **Permissions → Bucket policy** empty. Access comes
@@ -153,8 +156,9 @@ one policy, no console password.
 ## Devbox settings: `observe/config.json`
 
 The write side lives on the devbox, in `observe/config.json` in the `_server` checkout the
-dashboard runs from. Git ignores that file; copy it from `observe/config.example.json` once
-([`observe/README.md`](../../observe/README.md), "Set up"). Add an `upload` block:
+dashboard runs from. Git ignores that file. `run.py init` writes it
+([`observe/README.md`](../../observe/README.md), "Set up"), and finds the bucket by its
+`purpose` tag through the read profile. It writes this `upload` block:
 
 ```json
 "upload": {
@@ -165,8 +169,9 @@ dashboard runs from. Git ignores that file; copy it from `observe/config.example
 }
 ```
 
-Without the block, `run.py upload` stops with "no upload set in the config", and the page and
-reports stay on the devbox.
+When `init` can't find exactly one tagged bucket, it says why and leaves the block out. Then
+`run.py upload` stops with "no upload set in the config", and the page and reports stay on the
+devbox.
 
 ## Site settings: each site's `.env`
 
