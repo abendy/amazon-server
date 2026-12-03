@@ -441,8 +441,15 @@ instance.
    A PHP update restarts PHP-FPM. Read the preview before applying, because a
    package that wants to remove another one needs a closer look.
 4. Reboot if `status` reports one: `sudo systemctl reboot`.
-5. Remove old kernels: `sudo apt-get -y autoremove --purge`. Ubuntu keeps the running kernel
-   and the two newest ones.
+5. Remove old kernels and other packages nothing needs any more. Preview first, because the
+   list can hold more than kernels, such as leftovers from a package removed earlier:
+
+   ```bash
+   sudo apt-get -s autoremove | grep '^Remv'
+   sudo apt-get -y autoremove --purge
+   ```
+
+   Ubuntu keeps the running kernel and the two newest ones.
 6. Check the instance:
    - `status` reads `CURRENT`, with `reboot` not required;
    - `uname -r` is the newest installed kernel;
