@@ -8,17 +8,20 @@ on the server. GitHub Actions remains an advisory merge gate and is not part of 
 
 Each deploy branch contains only the theme's real `web/app/themes/*2026.1/dist/` files:
 
-- `dist/.vite/manifest.json`: names the hashed script entry and the CSS of its up-front chunks
-- `dist/typescript/index-[hash].js`: the script entry, loaded with no version query
-- `dist/typescript/index.css` and `dist/scss/style.css`: loaded with a file-time version query
-- `dist/Preview.[hash].js`: chunks; `vendor` and `pdf` are among them, and pdf.js loads only on
-  pages that show a PDF
-- `dist/[name]-[hash].css`: chunk stylesheets
+- `dist/.vite/manifest.json`: names the hashed script entry and its stylesheet
+- `dist/typescript/index-[hash].js`: the script entry. It carries the app, its libraries and the
+  bundler runtime, so a first page view loads this one script.
+- `dist/typescript/index-[hash].css`: the one stylesheet, site styles first, then the app's
+- `dist/Preview.[hash].js`: lazy chunks, loaded only when their feature opens: the In Depth modal,
+  the PDF viewer, pdf.js and the Screenplay page
+- `dist/[name]-[hash].css`: the lazy chunks' stylesheets
 - `dist/pdf.worker.min.js` and the fonts and images the CSS references
 
-`functions/styles-scripts.php` reads the manifest. The page and the chunks must load the entry by
-one URL, so it carries no version query; its hash changes with its content. A `dist/` without a
-manifest still loads the old fixed `typescript/index.js`.
+`functions/styles-scripts.php` reads the manifest. The page and the chunks must load the entry and
+its stylesheet by one URL, so neither carries a version query; their hashes change with their
+content. A fixed file name gets a file-time version instead: a `dist/` without a manifest loads
+the old `typescript/index.js`, and one built before the stylesheet merge loads
+`scss/style.css` and `typescript/index.css` as before.
 
 The deploy commit records the source branch, source commit, and UTC build time. The mutable remote
 ref `deploy/live/<environment>` points at the deploy commit last applied to that environment. It is
@@ -130,6 +133,14 @@ The deploy that first ships `dist/.vite/manifest.json` (AMPAS `3fd7f4f5`, Guilds
 deploy branch: new PHP with the old `dist/` falls back to `index.js`, but old PHP with the new
 `dist/` asks for an `index.js` that no longer exists and the site loads no script. Later deploys
 need the pull only when PHP or ACF changed.
+
+## First deploy of the merged stylesheet
+
+The deploy that first ships one stylesheet changes PHP and `dist/` together, like the hashed
+entry above. Pull the instance checkout **before** applying the deploy branch: new PHP with the
+old `dist/` loads the old stylesheets, but old PHP with the new `dist/` asks for
+`scss/style.css` and `typescript/index.css`, which no longer exist, and every page renders
+unstyled with a PHP warning.
 
 ## What a dist deploy does NOT carry
 
