@@ -215,7 +215,7 @@ class InitCommandTest(unittest.TestCase):
             self.assertEqual((status, again), (0, 0))
             loaded = config.load(path)
             self.assertEqual(loaded.data_dir, data)
-            self.assertEqual(loaded.cost_tag, ("project", "amazon-fyc"))
+            self.assertEqual(loaded.cost_tag, ("project", "fyc"))
             self.assertTrue(data.is_dir())
 
     def test_needs_an_absolute_data_dir(self):

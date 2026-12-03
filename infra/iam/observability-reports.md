@@ -37,7 +37,7 @@ sites' virtual-hosted HTTPS requests work, and the plugin accepts it. AWS's page
 3. **Object ownership:** ACLs disabled (bucket owner enforced), the default.
 4. **Default encryption:** SSE-S3 (Amazon S3 managed keys), with the bucket key on. SSE-S3 needs
    no KMS permission in either policy; an SSE-KMS key would.
-5. **Tags:** `project` = `amazon-fyc`, and `purpose` = `observe-reports`. `run.py init` on the
+5. **Tags:** `client` = `amazon`, `project` = `fyc`, and `purpose` = `observe-reports`. `run.py init` on the
    devbox finds the bucket by the `purpose` tag, so no document or config needs its name. A
    bucket made before this tag existed: add it under Properties → Tags.
 6. No lifecycle rule: reports are kept for good, tens of MB a year.
@@ -53,7 +53,7 @@ aws s3api put-public-access-block --bucket <bucket> --public-access-block-config
 aws s3api put-bucket-encryption --bucket <bucket> --server-side-encryption-configuration \
   '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"},"BucketKeyEnabled":true}]}'
 aws s3api put-bucket-tagging --bucket <bucket> --tagging \
-  'TagSet=[{Key=project,Value=amazon-fyc},{Key=purpose,Value=observe-reports}]'
+  'TagSet=[{Key=client,Value=amazon},{Key=project,Value=fyc},{Key=purpose,Value=observe-reports}]'
 ```
 
 The bucket gets no bucket policy: leave its **Permissions → Bucket policy** empty. Access comes

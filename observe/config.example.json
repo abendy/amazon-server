@@ -16,7 +16,7 @@
   "databases": [{ "name": "<lightsail-database-name>", "label": "Awards" }],
   "fyc_services": ["Amazon Lightsail", "CloudFront Flat-Rate Plans"],
   "tagged_services": ["AWS WAF", "Amazon Route 53"],
-  "cost_tag": { "key": "project", "value": "amazon-fyc" },
+  "cost_tag": { "key": "project", "value": "fyc" },
   "upload": {
     "profile": "amazon-observability-reports-write",
     "bucket": "<private-report-bucket>",

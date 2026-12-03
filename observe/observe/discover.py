@@ -8,7 +8,7 @@ from typing import Any
 from .aws import Aws
 
 UPLOAD_PROFILE = "amazon-observability-reports-write"
-DEFAULT_COST_TAG = {"key": "project", "value": "amazon-fyc"}
+DEFAULT_COST_TAG = {"key": "project", "value": "fyc"}
 # The instance the dashboard watches carries these Lightsail tags (set by Terraform).
 INSTANCE_TAGS = {"System": "amazon-fyc", "Environment": "production"}
 # Each site's web ACL is named fyc-<site key>, and its access-log group fyc-<site key>-access.

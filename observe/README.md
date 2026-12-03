@@ -131,7 +131,8 @@ ID written down: `run.py init` reads every name from the account. Do these in or
    ([their page](../infra/iam/observability-reports.md)). Store the write key on the devbox as
    the profile `amazon-observability-reports-write`. The read key goes only into the sites'
    `.env` (step 7).
-3. Tag FYC's WAF and Route 53 resources for cost ("Cost tags" below).
+3. Tag FYC's WAF and Route 53 resources for cost with the `amazon-cost-manage` profile
+   ("Cost tags" below).
 
 **The devbox:**
 
@@ -172,21 +173,74 @@ ID written down: `run.py init` reads every name from the account. Do these in or
 
 ### Cost tags (FYC's part of WAF and Route 53)
 
-Cost Explorer can split a shared service only by a cost-allocation tag. Someone with console
-access to the account does this once:
+**Why.** The AWS account holds other clients' work too. Lightsail and the CloudFront flat-rate
+plans hold only FYC resources, so the page counts their whole cost as FYC's. WAF and Route 53
+are shared. Cost Explorer can split a shared service only by a cost allocation tag. Until FYC's
+share carries one, the cost section leaves WAF and Route 53 out of the FYC totals and says so.
 
-1. Tag FYC's resources with the key and value in `cost_tag` (`init` writes
-   `project` = `amazon-fyc`). `tagged_services` (optional) names the shared services; it
-   defaults to AWS WAF and Amazon Route 53:
-   - WAF (CloudFront scope, `us-east-1`): the FYC web ACLs, production and staging, and any
-     ACL attached to an FYC distribution.
-   - Route 53: the hosted zones for FYC's domains.
-2. In Billing and Cost Management, open Cost allocation tags. Find the tag key under
-   user-defined tags (it appears up to a day after the first resource carries it) and activate
-   it.
+**The tags.** FYC's resources carry the house tags `client` = `amazon` and `project` = `fyc`.
+The page splits cost by the `cost_tag` in `config.json`; `init` writes `project` = `fyc`.
+`tagged_services` (optional) names the shared services it splits, and defaults to AWS WAF and
+Amazon Route 53.
 
-AWS applies an activated tag to costs from then on, not before, so earlier months stay shared.
-Until tagged cost appears, the cost section says the FYC totals leave WAF and Route 53 out.
+**Who.** Steps 1 to 4 run once, with the
+[`amazon-cost-manage`](../infra/iam/cost-manage.md) profile. Tag any new FYC web ACL or zone
+the same way.
+
+1. **Tag the web ACLs.** Every web ACL named `fyc-*`, production and staging, for both sites.
+   List them, then tag each one by its ARN:
+
+   ```bash
+   aws wafv2 list-web-acls --profile amazon-cost-manage --region us-east-1 --scope CLOUDFRONT \
+     --query "WebACLs[?starts_with(Name,'fyc-')].[Name,ARN]" --output text
+   aws wafv2 tag-resource --profile amazon-cost-manage --region us-east-1 \
+     --resource-arn <acl-arn> --tags Key=client,Value=amazon Key=project,Value=fyc
+   ```
+
+2. **Tag the hosted zones.** The zone for each site's domain. Each site's flat-rate plan lists
+   its zone ([`cost-manage.md`](../infra/iam/cost-manage.md), "Look up the zone IDs"). Tag each
+   by its ID:
+
+   ```bash
+   aws route53 change-tags-for-resource --profile amazon-cost-manage \
+     --resource-type hostedzone --resource-id <zone-id> \
+     --add-tags Key=client,Value=amazon Key=project,Value=fyc
+   ```
+
+3. **Turn the tags on for billing.** A tag on a resource does nothing for cost until Billing
+   activates its key. A new key shows up there up to 24 hours after a resource first carries
+   it, and activation can take up to 24 hours more. Check that both keys are listed, then
+   activate them:
+
+   ```bash
+   aws ce list-cost-allocation-tags --profile amazon-cost-manage --region us-east-1 \
+     --type UserDefined --query "CostAllocationTags[].[TagKey,Status]" --output text
+   aws ce update-cost-allocation-tags-status --profile amazon-cost-manage --region us-east-1 \
+     --cost-allocation-tags-status TagKey=client,Status=Active TagKey=project,Status=Active
+   ```
+
+4. **Backfill past months (optional).** An activated tag splits cost from then on, so earlier
+   months stay shared. A backfill applies it up to twelve months back, from the first day of a
+   month. It adds the tag only for the time the resource carried it, so it helps only where the
+   tags were already on. AWS takes one request a day, and only from users of the paying
+   (management) account. `--backfill-from` is the first day of a month:
+
+   ```bash
+   aws ce start-cost-allocation-tag-backfill --profile amazon-cost-manage --region us-east-1 \
+     --backfill-from <YYYY-MM>-01T00:00:00Z
+   aws ce list-cost-allocation-tag-backfill-history --profile amazon-cost-manage \
+     --region us-east-1
+   ```
+
+5. **Check.** A day after activation, read costs again and rebuild the page:
+
+   ```bash
+   python3 /abs/path/_server/observe/run.py collect --costs
+   python3 /abs/path/_server/observe/run.py build
+   ```
+
+   The cost section's note changes from "No cost carries the tag project=fyc yet" to "FYC
+   totals include AWS WAF and Amazon Route 53 costs tagged project=fyc".
 
 ## Run
 
