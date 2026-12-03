@@ -1123,6 +1123,82 @@ run_encode_review_checks() {
   check_er_login
 }
 
+# ---- traffic reports -------------------------------------------------------
+
+# What infra/observe.sh installs: the must-use plugin in each WordPress site
+# (both environments) and, on production, the Monday email job. The cron file
+# is also an owned file in the manifest; this names it when converge skipped it.
+OB_PLUGIN_SOURCE="${AMAZON_SERVER_ROOT}/observe/wp-plugin/fyc-observe"
+OB_PLUGIN_SITES=("$AMPAS_ROOT" "$GUILDS_ROOT")
+OB_PLUGIN_SUBDIR='web/app/mu-plugins/fyc-observe'
+OB_CRON_FILE='/etc/cron.d/amazon-observe-weekly'
+# The .env names the plugin needs (infra/iam/observability-reports.md). Checked by
+# name only; FYC_OBSERVE_PREFIX is optional.
+OB_ENV_KEYS=(FYC_OBSERVE_BUCKET FYC_OBSERVE_REGION FYC_OBSERVE_KEY_ID FYC_OBSERVE_SECRET)
+
+OB_LINES=()
+OB_PROBLEMS=()
+OB_WARNED=0
+
+# ob_result <ok|WARN|FAIL|skip> <label> <detail>; FAIL is drift, WARN is not.
+ob_result() {
+  OB_LINES+=("$(printf '  %-4s  %-16s %s' "$1" "$2" "$3")")
+  case "$1" in
+    FAIL) OB_PROBLEMS+=("traffic reports ${2}: ${3}") ;;
+    WARN) OB_WARNED=$((OB_WARNED + 1)) ;;
+  esac
+}
+
+check_ob_plugin() {
+  local site target name
+  for site in "${OB_PLUGIN_SITES[@]}"; do
+    name="$(basename "$site")"
+    target="${site}/${OB_PLUGIN_SUBDIR}"
+    if [[ ! -d "$target" ]]; then
+      ob_result FAIL plugin "${name}: ${target} missing"
+    elif ! diff -rq "$OB_PLUGIN_SOURCE" "$target" > /dev/null 2>&1; then
+      ob_result FAIL plugin "${name}: ${target} differs from the checkout"
+    else
+      ob_result ok plugin "${name}: matches the checkout"
+    fi
+  done
+}
+
+# Without its keys a site's screen and widget say the reports aren't set up,
+# and the email sends nothing: a setup step, so it only warns.
+check_ob_settings() {
+  local site name missing
+  for site in "${OB_PLUGIN_SITES[@]}"; do
+    name="$(basename "$site")"
+    if [[ ! -f "${site}/.env" ]]; then
+      ob_result WARN settings "${name}: ${site}/.env missing"
+      continue
+    fi
+    missing="$(missing_key_names "${site}/.env" "${OB_ENV_KEYS[@]}")"
+    if [[ -n "$missing" ]]; then
+      ob_result WARN settings "${name}: .env has no ${missing}: the reports are not set up"
+    else
+      ob_result ok settings "${name}: .env has the ${#OB_ENV_KEYS[@]} key names"
+    fi
+  done
+}
+
+check_ob_cron() {
+  if [[ "$1" != production ]]; then
+    ob_result skip 'email cron' "${1} sends no report email"
+  elif [[ -f "$OB_CRON_FILE" ]]; then
+    ob_result ok 'email cron' "${OB_CRON_FILE} $(file_facts "$OB_CRON_FILE")"
+  else
+    ob_result FAIL 'email cron' "${OB_CRON_FILE} missing: converge installs it once the plugin is in both sites"
+  fi
+}
+
+run_observe_checks() {
+  check_ob_plugin
+  check_ob_settings
+  check_ob_cron "$1"
+}
+
 converge_status() {
   local short="$1"
   local environment ref key value line verdict
@@ -1225,6 +1301,10 @@ converge_status() {
   for line in "${ER_PROBLEMS[@]}"; do
     drift_reasons+=("$line")
   done
+  run_observe_checks "$environment"
+  for line in "${OB_PROBLEMS[@]}"; do
+    drift_reasons+=("$line")
+  done
 
   if [[ -z "$applied_sha" ]]; then
     verdict='UNAPPLIED'
@@ -1242,11 +1322,11 @@ converge_status() {
     for line in "${drift_reasons[@]}"; do
       reasons+="; ${line}"
     done
-    printf '%s: %s (applied %s, remote %s, owned %d changed %d missing, manual %d failed %d warned, patches %d failed %d warned, zones %d failed %d warned, local db %d failed, encode review %d failed %d warned)%s\n' \
+    printf '%s: %s (applied %s, remote %s, owned %d changed %d missing, manual %d failed %d warned, patches %d failed %d warned, zones %d failed %d warned, local db %d failed, encode review %d failed %d warned, traffic reports %d failed %d warned)%s\n' \
       "$environment" "$verdict" "${applied_short:-none}" "${remote_short:-unreachable}" \
       "${#changed_files[@]}" "${#missing_files[@]}" "$MANUAL_FAILED" "$MANUAL_WARNED" \
       "${#PATCH_PROBLEMS[@]}" "$PATCH_WARNED" "${#ZONE_PROBLEMS[@]}" "$ZONE_WARNED" \
-      "${#DB_PROBLEMS[@]}" "${#ER_PROBLEMS[@]}" "$ER_WARNED" "$reasons"
+      "${#DB_PROBLEMS[@]}" "${#ER_PROBLEMS[@]}" "$ER_WARNED" "${#OB_PROBLEMS[@]}" "$OB_WARNED" "$reasons"
   else
     printf '%-12s %s\n' environment "$environment" ref "$ref"
     if [[ -n "$applied_sha" ]]; then
@@ -1283,6 +1363,8 @@ converge_status() {
     printf '%s\n' "${DB_LINES[@]}"
     printf '%-12s %d failed, %d warned\n' 'encode review' "${#ER_PROBLEMS[@]}" "$ER_WARNED"
     printf '%s\n' "${ER_LINES[@]}"
+    printf '%-12s %d failed, %d warned\n' 'traffic reports' "${#OB_PROBLEMS[@]}" "$OB_WARNED"
+    printf '%s\n' "${OB_LINES[@]}"
     printf '%-12s %d failed, %d warned\n' manual "$MANUAL_FAILED" "$MANUAL_WARNED"
     printf '%s\n' "${MANUAL_LINES[@]}"
     for line in "${drift_reasons[@]}"; do

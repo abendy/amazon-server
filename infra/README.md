@@ -269,6 +269,18 @@ started it with, the unit's limits, the spool's owner and mode with `www-data` i
 `ffmpeg` and `vmaf`, the plugin matching the checkout in both sites, free disk (under 10 GiB warns: uploads are refused), and the production
 login (absent warns: Send to production is off).
 
+**Traffic reports plugin.** On staging and production, `infra/observe.sh` copies the must-use
+plugin `observe/wp-plugin/fyc-observe/` into each WordPress site's
+`web/app/mu-plugins/fyc-observe/` (rsync `--delete`, owned by `ubuntu`, read-only to PHP-FPM).
+It adds **Dashboard → FYC traffic** and the "FYC traffic: what moved" dashboard widget for
+administrators, and reads the reports from their private bucket with the key in each site's
+`.env` ([`iam/observability-reports.md`](iam/observability-reports.md)). On production it also installs the
+weekly email job (step 5).
+
+Status adds a `traffic reports` group: the plugin matching the checkout in both sites, the
+`FYC_OBSERVE_*` names in each site's `.env` (missing warns: the reports aren't set up), and on
+production the email cron file.
+
 **PHP per site.** `infra/cloud-init.sh` sets `RSVP_PHP_VERSION`, `AMPAS_PHP_VERSION`,
 `GUILDS_PHP_VERSION` and `PHP_CLI_VERSION`. `infra/php-sites.sh` derives the rest from them:
 
@@ -650,7 +662,8 @@ file turns every login into a 500. Converge keeps the file at `root:www-data` `6
 
 ### 5. Install the scheduled jobs
 
-The provisioner owns both scheduled jobs, the RSVP reminders and the RSVP confirmation retries.
+The provisioner owns the scheduled jobs: the RSVP reminders, the RSVP confirmation retries and
+the traffic report email.
 Nothing on the server fails when a job is missing; the work it does just stops. An outside check
 watches the reminder job ("Dead-man switch" below).
 
@@ -722,6 +735,30 @@ each run from `/etc/amazon-server.reminder-ping-url`, which lives only on the in
 it the job runs as before and pings nothing. Setup, proof, and the alert test are in
 [`docs/HEALTHCHECKS.md`](../docs/HEALTHCHECKS.md).
 
+**Traffic report email (production only).** On Mondays at 03:00 UTC each WordPress site mails
+the latest weekly "what moved" summary to its administrators who subscribed on **Dashboard → FYC
+traffic**. The job runs an hour after the devbox uploads the week's report. A missed week is
+harmless: the screen and the widget still show it.
+
+Converge installs `infra/cron/amazon-observe-weekly` as `/etc/cron.d/amazon-observe-weekly`
+(root, 0644) only on production, and only once
+`web/app/mu-plugins/fyc-observe/bin/send-weekly.php` is in both site checkouts. Otherwise it
+prints a traffic-report-cron warning and leaves any existing file as it is. Each line runs as
+`www-data` with that site's PHP version.
+
+- The script sends nothing unless the site's `WP_ENV` is `production`, and nothing without the
+  `FYC_OBSERVE_*` names in its `.env`.
+- It reads `latest.json` from the bucket at send time. A week it already sent, or no report yet,
+  sends nothing.
+- It mails each subscriber who still has `manage_options`, one message each. Mail goes out
+  through WP Offload SES, like the sites' other mail.
+- It records the week only after every send worked, and each subscriber's week as it goes. A
+  rerun after a failure mails only those it missed.
+
+The script keeps no log of its own, so its output goes to syslog:
+`journalctl -t amazon-observe-weekly`. A line per site names the week and the counts, never an
+address.
+
 ### 6. Switch the origin to the new instance
 
 The CloudFront distributions reach the origin by hostname: production through
@@ -747,7 +784,8 @@ distributions and stay outside Terraform.
 ## Host state outside Git
 
 Converge rebuilds the nginx tree, packages, PHP-FPM pools, logrotate rule, docroot skeletons,
-the RSVP CSP snippet (`infra/csp/`), and on production the RSVP reminder and confirmation crons
+the RSVP CSP snippet (`infra/csp/`), the traffic reports plugin in each WordPress site, and on
+production the RSVP reminder and confirmation crons and the traffic report email cron
 (`infra/cron/`).
 Those are provisioner-owned and listed in the applied manifest ("Converge and status").
 Everything below lives only on the instance. A replaced instance loses it, and nothing fails
@@ -767,6 +805,7 @@ loudly when it is missing. Each row names the step that recreates it and what
 | Deploy keys and SSH aliases | `~ubuntu/.ssh/` | both | Step 2 | Each site's alias; not the keys |
 | Site releases | `/var/www/html/{rsvp,amazon-studios-ampas,amazon-studios-guilds}` | both | Step 2 | No |
 | WordPress `.env` files | each WP repo root | both | Step 2 | Group, mode, key names |
+| Traffic report settings | `FYC_OBSERVE_*` in each WP `.env` | both | [`iam/observability-reports.md`](iam/observability-reports.md), "Site settings" | Key names (`traffic reports` group); missing warns |
 | ACF Composer credentials | each WP repo's `auth.json` | both | Step 2 | Present, else warns |
 | RSVP secrets file | `/var/www/html/rsvp/admin/application/config/<environment>/secrets.json` | both | `docs/ENV-DELTAS.md`, "RSVP secrets file" | No |
 | Writable-path ownership | WP `web/app/uploads`, RSVP `admin/application/logs/` | both | Step 2 | No |

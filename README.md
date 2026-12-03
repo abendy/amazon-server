@@ -21,6 +21,7 @@ Serving configuration for the Amazon FYC sites — one nginx tree, three sites
 | `docs/HEALTHCHECKS.md` | The healthchecks.io alert on the production reminder job: setup and test |
 | `docs/GATEWAY-DEPLOY.md` | How the Indee gateway's Lambda function is deployed and rolled back |
 | `scripts/` | Operator scripts: site deploys and smoke checks, theme deploys, data copies |
+| `observe/` | The traffic dashboard: CloudFront plan burn-down, edge and origin load, read-only |
 
 Everything not in the env-delta list is byte-shared across local, staging, and
 production. A difference outside that list is a bug.

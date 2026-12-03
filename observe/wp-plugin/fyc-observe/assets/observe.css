@@ -1,0 +1,46 @@
+/* Dashboard → FYC traffic and the "FYC traffic: what moved" widget. */
+.fyc-observe-subscribe {
+	margin: 12px 0 16px;
+}
+.fyc-observe-picker {
+	margin: 0 0 12px;
+}
+.fyc-observe-frame {
+	display: block;
+	width: 100%;
+	height: calc(100vh - 260px);
+	min-height: 640px;
+	border: 1px solid #c3c4c7;
+	background: #fff;
+}
+.fyc-observe-moved {
+	margin: 0 0 8px;
+}
+.fyc-observe-moved li {
+	margin-bottom: 6px;
+}
+.fyc-observe-kind {
+	display: inline-block;
+	margin-right: 4px;
+	padding: 0 6px;
+	border-radius: 3px;
+	background: #f0f0f1;
+	color: #3c434a;
+	font-size: 11px;
+	line-height: 18px;
+	text-transform: uppercase;
+	letter-spacing: 0.02em;
+}
+.fyc-observe-kind-drift {
+	background: #fcf0e1;
+}
+.fyc-observe-kind-restated {
+	background: #f0e8f7;
+}
+.fyc-observe-kind-status {
+	background: #e7f2fa;
+}
+.fyc-observe-note {
+	color: #646970;
+	font-style: italic;
+}

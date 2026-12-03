@@ -6,3 +6,6 @@
 *.tfplan
 crash.log
 crash.*.log
+
+# Dashboard config: names this account's resources and a local data path.
+observe/config.json

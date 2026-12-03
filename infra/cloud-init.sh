@@ -39,6 +39,8 @@ source "$(dirname "$SCRIPT_SOURCE")/php-sites.sh"
 source "$(dirname "$SCRIPT_SOURCE")/mysql-local.sh"
 # shellcheck source=infra/encode-review.sh
 source "$(dirname "$SCRIPT_SOURCE")/encode-review.sh"
+# shellcheck source=infra/observe.sh
+source "$(dirname "$SCRIPT_SOURCE")/observe.sh"
 # shellcheck source=infra/origin-auth.sh
 source "$(dirname "$SCRIPT_SOURCE")/origin-auth.sh"
 
@@ -999,7 +1001,9 @@ php_retire_stale
 php_purge_unused
 mysql_local_converge
 encode_review_converge
+observe_converge
 
 install_reminder_cron
 install_confirmation_cron
+observe_install_cron
 write_applied_state
