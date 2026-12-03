@@ -13,7 +13,7 @@ so a leaked or misused key reaches only its own job. Each profile has its own pa
 | `amazon-observability-reports-write` | [observability-reports.md](iam/observability-reports.md) | Upload the traffic dashboard and weekly reports to their private bucket | the bucket's region |
 | `amazon-observability-reports-read` | [observability-reports.md](iam/observability-reports.md) | The sites' key, in each site's `.env`: read the reports back for wp-admin | the bucket's region |
 | `amazon-cdn-manage` | [cdn-manage.md](iam/cdn-manage.md) | Run the four FYC CloudFront distributions, their WAF rules, byte alarms and origin DNS records | `us-east-1` |
-| `amazon-cost-manage` | [cost-manage.md](iam/cost-manage.md) | Tag FYC's web ACLs and hosted zones, and turn the tags on for billing | `us-east-1` |
+| `amazon-cost-manage` | [cost-manage.md](iam/cost-manage.md) | Put the cost tags on FYC's web ACLs and hosted zones | `us-east-1` |
 
 ## Rules for every profile
 
@@ -34,7 +34,7 @@ so a leaked or misused key reaches only its own job. Each profile has its own pa
 - Traffic, load, cost, plan size, alarms input, or log questions: `amazon-observability-read`.
 - Uploading the traffic dashboard and reports: `amazon-observability-reports-write`. The
   sites read them with `amazon-observability-reports-read`, which is never a CLI profile.
-- Tagging FYC's web ACLs and hosted zones for cost, or turning tags on in Billing:
-  `amazon-cost-manage`.
+- Tagging FYC's web ACLs and hosted zones for cost: `amazon-cost-manage`. Turning a tag on
+  for billing happens in the Organization's management account, not with a profile here.
 - CloudFront, WAF, byte alarms, or the origin DNS records: `amazon-cdn-manage`. It is the only
   key that reads distribution settings, which hold the origin secret.

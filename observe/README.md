@@ -131,8 +131,8 @@ ID written down: `run.py init` reads every name from the account. Do these in or
    ([their page](../infra/iam/observability-reports.md)). Store the write key on the devbox as
    the profile `amazon-observability-reports-write`. The read key goes only into the sites'
    `.env` (step 7).
-3. Tag FYC's WAF and Route 53 resources for cost with the `amazon-cost-manage` profile
-   ("Cost tags" below).
+3. Tag FYC's WAF and Route 53 resources for cost with the `amazon-cost-manage` profile, and
+   activate the tags in the Organization's management account ("Cost tags" below).
 
 **The devbox:**
 
@@ -183,9 +183,11 @@ The page splits cost by the `cost_tag` in `config.json`; `init` writes `project`
 `tagged_services` (optional) names the shared services it splits, and defaults to AWS WAF and
 Amazon Route 53.
 
-**Who.** Steps 1 to 4 run once, with the
+**Who.** Steps 1 and 2 run in this account with the
 [`amazon-cost-manage`](../infra/iam/cost-manage.md) profile. Tag any new FYC web ACL or zone
-the same way.
+the same way. This account is a member of an AWS Organization, and only the Organization's
+management account can turn a tag on for billing, so steps 3 and 4 run there, as a user with
+billing access.
 
 1. **Tag the web ACLs.** Every web ACL named `fyc-*`, production and staging, for both sites.
    List them, then tag each one by its ARN:
@@ -207,30 +209,19 @@ the same way.
      --add-tags Key=client,Value=amazon Key=project,Value=fyc
    ```
 
-3. **Turn the tags on for billing.** A tag on a resource does nothing for cost until Billing
-   activates its key. A new key shows up there up to 24 hours after a resource first carries
-   it, and activation can take up to 24 hours more. Check that both keys are listed, then
-   activate them:
+3. **Turn the tags on for billing, in the management account.** A tag on a resource does
+   nothing for cost until the management account activates its key. A new key shows up there
+   up to 24 hours after a resource first carries it, and activation can take up to 24 hours
+   more. Sign in to the management account and open Billing and Cost Management → Cost
+   allocation tags → User-defined cost allocation tags. Select `client` and `project`, then
+   choose Activate. The keys apply across the Organization, so other members' resources with
+   the same tags count too; the page's FYC split reads only this account's costs.
 
-   ```bash
-   aws ce list-cost-allocation-tags --profile amazon-cost-manage --region us-east-1 \
-     --type UserDefined --query "CostAllocationTags[].[TagKey,Status]" --output text
-   aws ce update-cost-allocation-tags-status --profile amazon-cost-manage --region us-east-1 \
-     --cost-allocation-tags-status TagKey=client,Status=Active TagKey=project,Status=Active
-   ```
-
-4. **Backfill past months (optional).** An activated tag splits cost from then on, so earlier
-   months stay shared. A backfill applies it up to twelve months back, from the first day of a
-   month. It adds the tag only for the time the resource carried it, so it helps only where the
-   tags were already on. AWS takes one request a day, and only from users of the paying
-   (management) account. `--backfill-from` is the first day of a month:
-
-   ```bash
-   aws ce start-cost-allocation-tag-backfill --profile amazon-cost-manage --region us-east-1 \
-     --backfill-from <YYYY-MM>-01T00:00:00Z
-   aws ce list-cost-allocation-tag-backfill-history --profile amazon-cost-manage \
-     --region us-east-1
-   ```
+4. **Backfill past months (optional), in the management account.** An activated tag splits
+   cost from then on, so earlier months stay shared. On the same page, Backfill tags applies
+   the active tags up to twelve months back, from the first day of a month. It adds a tag only
+   for the time a resource carried it, so it helps only where the tags were already on. AWS
+   takes one backfill request a day.
 
 5. **Check.** A day after activation, read costs again and rebuild the page:
 
