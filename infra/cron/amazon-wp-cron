@@ -1,0 +1,14 @@
+# Provisioner-owned: infra/cloud-init.sh renders this file to
+# /etc/cron.d/amazon-wp-cron on staging and production (wp_cron_converge in
+# infra/wp-cron.sh). Change it here and converge, not on the instance.
+# WordPress scheduled events for AMPAS and Guilds, every minute, on the host.
+# Each site's PHP-FPM pool sets DISABLE_WP_CRON, so page views no longer send
+# WP-Cron's loopback request out through CloudFront and back.
+# flock skips a run while the last one is still going.
+# Runs as www-data, which reads each site's .env.
+# AMPAS_PHP_BIN and GUILDS_PHP_BIN are each site's configured PHP version
+# (AMPAS_PHP_VERSION and GUILDS_PHP_VERSION in cloud-init.sh).
+# wp-cron.php prints nothing when it works, so any output is an error; it goes
+# to syslog, tagged amazon-wp-cron.
+* * * * * www-data flock -n /run/lock/amazon-wp-cron-ampas.lock ${AMPAS_PHP_BIN} /var/www/html/amazon-studios-ampas/web/wp/wp-cron.php 2>&1 | logger -t amazon-wp-cron
+* * * * * www-data flock -n /run/lock/amazon-wp-cron-guilds.lock ${GUILDS_PHP_BIN} /var/www/html/amazon-studios-guilds/web/wp/wp-cron.php 2>&1 | logger -t amazon-wp-cron

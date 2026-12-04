@@ -479,6 +479,30 @@ check_php_cli() {
   done
 }
 
+# WordPress sites run WP-Cron from the host cron (infra/wp-cron.sh), not on
+# page views: each pool sets DISABLE_WP_CRON, and the cron file runs each site
+# with its configured PHP. A missing pool is check_php_site's failure.
+PHP_WP_CRON_FILE='/etc/cron.d/amazon-wp-cron'
+PHP_WP_CRON_SITES=(ampas guilds)
+
+check_php_wp_cron() {
+  local site pool version root
+  for site in "${PHP_WP_CRON_SITES[@]}"; do
+    pool="${PHP_SETTING[${site}_pool]:-}"
+    version="${PHP_SETTING[${site}_version]:-}"
+    [[ -n "$pool" && -f "$pool" ]] || continue
+    root="$AMPAS_ROOT"
+    [[ "$site" == guilds ]] && root="$GUILDS_ROOT"
+    if ! grep -qxF 'env[DISABLE_WP_CRON] = true' "$pool"; then
+      php_result FAIL "${site} wp-cron" "${pool} lets page views run WP-Cron"
+    elif ! grep -qF "/usr/bin/php${version} ${root}/web/wp/wp-cron.php" "$PHP_WP_CRON_FILE" 2> /dev/null; then
+      php_result FAIL "${site} wp-cron" "${PHP_WP_CRON_FILE} has no PHP ${version} line for ${site}"
+    else
+      php_result ok "${site} wp-cron" "host cron every minute, PHP ${version}; page views skip it"
+    fi
+  done
+}
+
 run_php_checks() {
   local key value site dir
   if [[ ! -r "$PHP_SETTINGS_FILE" ]]; then
@@ -497,6 +521,7 @@ run_php_checks() {
   done
   check_php_packages
   check_php_cli
+  check_php_wp_cron
 }
 
 # One line naming each site's configured version and the CLI's.

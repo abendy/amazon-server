@@ -43,6 +43,8 @@ source "$(dirname "$SCRIPT_SOURCE")/encode-review.sh"
 source "$(dirname "$SCRIPT_SOURCE")/observe.sh"
 # shellcheck source=infra/pdf-preview.sh
 source "$(dirname "$SCRIPT_SOURCE")/pdf-preview.sh"
+# shellcheck source=infra/wp-cron.sh
+source "$(dirname "$SCRIPT_SOURCE")/wp-cron.sh"
 # shellcheck source=infra/origin-auth.sh
 source "$(dirname "$SCRIPT_SOURCE")/origin-auth.sh"
 
@@ -1005,6 +1007,7 @@ mysql_local_converge
 encode_review_converge
 observe_converge
 pdf_preview_converge
+wp_cron_converge
 
 install_reminder_cron
 install_confirmation_cron

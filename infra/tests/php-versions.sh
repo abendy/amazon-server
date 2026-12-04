@@ -198,7 +198,7 @@ expect_calls() {
   expect_text "apt, alternatives, systemd and nginx calls" "$1" "$(<"$CALLS")"
 }
 
-pool_text() {  # pool_text <site> <version>: the pool file cloud-init wrote before RS-13
+pool_text() {  # pool_text <site> <version>: the pool file cloud-init writes
   cat <<POOL
 [$1]
 user = www-data
@@ -220,6 +220,10 @@ php_admin_value[post_max_size] = 512M
 php_admin_value[max_execution_time] = 600
 php_admin_value[max_input_time] = 600
 POOL
+  # WordPress sites run WP-Cron from the host cron (infra/wp-cron.sh).
+  case "$1" in
+    ampas | guilds) printf 'env[DISABLE_WP_CRON] = true\n' ;;
+  esac
 }
 
 pin_text() {

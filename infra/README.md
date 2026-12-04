@@ -292,6 +292,21 @@ plugin, run its backfill once per site.
 Status adds a `PDF previews` group: the plugin matching the checkout in both sites, Ghostscript's
 version, and each site's PHP reading PDF through Imagick.
 
+**WordPress scheduled events.** WP-Cron runs from the host, not from page views. Before, a page
+view could send WP-Cron's loopback request out through CloudFront and back to the origin, where
+it counted against the plan and ran the WAF. Now:
+
+- Each WordPress site's PHP-FPM pool sets `env[DISABLE_WP_CRON] = true`. The pool's environment
+  wins over the site's `.env`.
+- Converge installs `infra/cron/amazon-wp-cron` as `/etc/cron.d/amazon-wp-cron` (root, 0644) on
+  staging and production. Every minute it runs each site's `web/wp/wp-cron.php` as `www-data`
+  with that site's PHP, under `flock`, so a slow run never overlaps the next.
+- `wp-cron.php` prints nothing when it works, so its output is errors only:
+  `journalctl -t amazon-wp-cron`.
+
+Status adds a `wp-cron` line per site to the PHP group: the pool line, and a cron line with the
+site's PHP version.
+
 **PHP per site.** `infra/cloud-init.sh` sets `RSVP_PHP_VERSION`, `AMPAS_PHP_VERSION`,
 `GUILDS_PHP_VERSION` and `PHP_CLI_VERSION`. `infra/php-sites.sh` derives the rest from them:
 
@@ -802,9 +817,9 @@ distributions and stay outside Terraform.
 ## Host state outside Git
 
 Converge rebuilds the nginx tree, packages, PHP-FPM pools, logrotate rule, docroot skeletons,
-the RSVP CSP snippet (`infra/csp/`), the traffic reports plugin in each WordPress site, and on
-production the RSVP reminder and confirmation crons and the traffic report email cron
-(`infra/cron/`).
+the RSVP CSP snippet (`infra/csp/`), the traffic reports and PDF preview plugins in each
+WordPress site, the WP-Cron job, and on production the RSVP reminder and confirmation crons and
+the traffic report email cron (`infra/cron/`).
 Those are provisioner-owned and listed in the applied manifest ("Converge and status").
 Everything below lives only on the instance. A replaced instance loses it, and nothing fails
 loudly when it is missing. Each row names the step that recreates it and what

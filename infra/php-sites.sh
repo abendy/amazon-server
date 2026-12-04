@@ -169,6 +169,11 @@ php_admin_value[post_max_size] = 512M
 php_admin_value[max_execution_time] = 600
 php_admin_value[max_input_time] = 600
 POOL
+  # A WordPress site's page views no longer run WP-Cron: the host cron does
+  # (infra/wp-cron.sh). The pool's environment wins over the site's .env.
+  case "$pool_name" in
+    ampas | guilds) printf 'env[DISABLE_WP_CRON] = true\n' >> "$pool_file" ;;
+  esac
   own_file "$pool_file"
 }
 

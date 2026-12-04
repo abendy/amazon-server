@@ -16,8 +16,10 @@ never downloads the PDF or the PDF viewer. Only opening Read does.
 4. Saving the images updates the attachment's metadata, which clears the themes' titles cache.
    The next page build carries the image.
 
-WP-Cron runs on site requests, so the job runs within seconds while editors work in wp-admin.
-Until it runs, a tile shows the item's cover, or a blank page when there is none.
+On staging and production a host cron runs WP-Cron every minute
+([`infra/README.md`](../infra/README.md), "WordPress scheduled events"), so the images exist
+within a minute of the upload. Locally, WP-Cron still runs on page views. Until the job runs, a
+tile shows the item's cover, or a blank page when there is none.
 
 ## Install
 
