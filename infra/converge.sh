@@ -1199,6 +1199,82 @@ run_observe_checks() {
   check_ob_cron "$1"
 }
 
+# ---- PDF previews ------------------------------------------------------------
+
+# What infra/pdf-preview.sh installs: Ghostscript and the must-use plugin in
+# each WordPress site. Imagick is a PHP package (check_php_packages); this
+# checks that each site's PHP can read PDFs with it.
+PP_PLUGIN_SOURCE="${AMAZON_SERVER_ROOT}/pdf-preview/wp-plugin/fyc-pdf-preview"
+PP_SITES=(ampas guilds)
+PP_PLUGIN_SUBDIR='web/app/mu-plugins/fyc-pdf-preview'
+PP_PHP_BIN_DIR='/usr/bin'
+
+PP_LINES=()
+PP_PROBLEMS=()
+
+# pp_result <ok|FAIL> <label> <detail>; FAIL is drift.
+pp_result() {
+  PP_LINES+=("$(printf '  %-4s  %-16s %s' "$1" "$2" "$3")")
+  if [[ "$1" == FAIL ]]; then
+    PP_PROBLEMS+=("PDF previews ${2}: ${3}")
+  fi
+}
+
+pp_site_root() {
+  case "$1" in
+    ampas) printf '%s' "$AMPAS_ROOT" ;;
+    guilds) printf '%s' "$GUILDS_ROOT" ;;
+  esac
+}
+
+check_pp_plugin() {
+  local site target
+  for site in "${PP_SITES[@]}"; do
+    target="$(pp_site_root "$site")/${PP_PLUGIN_SUBDIR}"
+    if [[ ! -d "$target" ]]; then
+      pp_result FAIL plugin "${site}: ${target} missing"
+    elif ! diff -rq "$PP_PLUGIN_SOURCE" "$target" > /dev/null 2>&1; then
+      pp_result FAIL plugin "${site}: ${target} differs from the checkout"
+    else
+      pp_result ok plugin "${site}: matches the checkout"
+    fi
+  done
+}
+
+check_pp_ghostscript() {
+  local version
+  version="$(gs --version 2> /dev/null || true)"
+  if [[ -z "$version" ]]; then
+    pp_result FAIL ghostscript 'not installed'
+  else
+    pp_result ok ghostscript "$version"
+  fi
+}
+
+# Each site's PHP: Imagick loaded, and PDF among the formats it reads.
+check_pp_imagick() {
+  local site version bin
+  for site in "${PP_SITES[@]}"; do
+    version="${PHP_SETTING[${site}_version]:-}"
+    bin="${PP_PHP_BIN_DIR}/php${version}"
+    if [[ -z "$version" || ! -x "$bin" ]]; then
+      pp_result FAIL imagick "${site}: no PHP binary for version '${version}'"
+    elif ! "$bin" -r 'exit(extension_loaded("imagick") ? 0 : 1);' > /dev/null 2>&1; then
+      pp_result FAIL imagick "${site}: PHP ${version} has no imagick extension"
+    elif ! "$bin" -r 'exit(in_array("PDF", Imagick::queryFormats("PDF"), true) ? 0 : 1);' > /dev/null 2>&1; then
+      pp_result FAIL imagick "${site}: PHP ${version} imagick cannot read PDF"
+    else
+      pp_result ok imagick "${site}: PHP ${version} reads PDF"
+    fi
+  done
+}
+
+run_pdf_preview_checks() {
+  check_pp_plugin
+  check_pp_ghostscript
+  check_pp_imagick
+}
+
 converge_status() {
   local short="$1"
   local environment ref key value line verdict
@@ -1305,6 +1381,10 @@ converge_status() {
   for line in "${OB_PROBLEMS[@]}"; do
     drift_reasons+=("$line")
   done
+  run_pdf_preview_checks
+  for line in "${PP_PROBLEMS[@]}"; do
+    drift_reasons+=("$line")
+  done
 
   if [[ -z "$applied_sha" ]]; then
     verdict='UNAPPLIED'
@@ -1322,11 +1402,12 @@ converge_status() {
     for line in "${drift_reasons[@]}"; do
       reasons+="; ${line}"
     done
-    printf '%s: %s (applied %s, remote %s, owned %d changed %d missing, manual %d failed %d warned, patches %d failed %d warned, zones %d failed %d warned, local db %d failed, encode review %d failed %d warned, traffic reports %d failed %d warned)%s\n' \
+    printf '%s: %s (applied %s, remote %s, owned %d changed %d missing, manual %d failed %d warned, patches %d failed %d warned, zones %d failed %d warned, local db %d failed, encode review %d failed %d warned, traffic reports %d failed %d warned, PDF previews %d failed)%s\n' \
       "$environment" "$verdict" "${applied_short:-none}" "${remote_short:-unreachable}" \
       "${#changed_files[@]}" "${#missing_files[@]}" "$MANUAL_FAILED" "$MANUAL_WARNED" \
       "${#PATCH_PROBLEMS[@]}" "$PATCH_WARNED" "${#ZONE_PROBLEMS[@]}" "$ZONE_WARNED" \
-      "${#DB_PROBLEMS[@]}" "${#ER_PROBLEMS[@]}" "$ER_WARNED" "${#OB_PROBLEMS[@]}" "$OB_WARNED" "$reasons"
+      "${#DB_PROBLEMS[@]}" "${#ER_PROBLEMS[@]}" "$ER_WARNED" "${#OB_PROBLEMS[@]}" "$OB_WARNED" \
+      "${#PP_PROBLEMS[@]}" "$reasons"
   else
     printf '%-12s %s\n' environment "$environment" ref "$ref"
     if [[ -n "$applied_sha" ]]; then
@@ -1365,6 +1446,8 @@ converge_status() {
     printf '%s\n' "${ER_LINES[@]}"
     printf '%-12s %d failed, %d warned\n' 'traffic reports' "${#OB_PROBLEMS[@]}" "$OB_WARNED"
     printf '%s\n' "${OB_LINES[@]}"
+    printf '%-12s %d failed\n' 'PDF previews' "${#PP_PROBLEMS[@]}"
+    printf '%s\n' "${PP_LINES[@]}"
     printf '%-12s %d failed, %d warned\n' manual "$MANUAL_FAILED" "$MANUAL_WARNED"
     printf '%s\n' "${MANUAL_LINES[@]}"
     for line in "${drift_reasons[@]}"; do

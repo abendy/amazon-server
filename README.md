@@ -22,6 +22,7 @@ Serving configuration for the Amazon FYC sites — one nginx tree, three sites
 | `docs/GATEWAY-DEPLOY.md` | How the Indee gateway's Lambda function is deployed and rolled back |
 | `scripts/` | Operator scripts: site deploys and smoke checks, theme deploys, data copies |
 | `observe/` | The traffic dashboard: CloudFront plan burn-down, edge and origin load, read-only |
+| `pdf-preview/` | Page-1 images of uploaded PDFs, drawn in the background: a must-use plugin for the sites |
 
 Everything not in the env-delta list is byte-shared across local, staging, and
 production. A difference outside that list is a bug.

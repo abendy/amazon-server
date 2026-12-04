@@ -41,6 +41,8 @@ source "$(dirname "$SCRIPT_SOURCE")/mysql-local.sh"
 source "$(dirname "$SCRIPT_SOURCE")/encode-review.sh"
 # shellcheck source=infra/observe.sh
 source "$(dirname "$SCRIPT_SOURCE")/observe.sh"
+# shellcheck source=infra/pdf-preview.sh
+source "$(dirname "$SCRIPT_SOURCE")/pdf-preview.sh"
 # shellcheck source=infra/origin-auth.sh
 source "$(dirname "$SCRIPT_SOURCE")/origin-auth.sh"
 
@@ -1002,6 +1004,7 @@ php_purge_unused
 mysql_local_converge
 encode_review_converge
 observe_converge
+pdf_preview_converge
 
 install_reminder_cron
 install_confirmation_cron

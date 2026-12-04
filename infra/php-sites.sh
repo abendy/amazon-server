@@ -62,7 +62,8 @@ php_installed_fpm_versions() {
 
 php_packages() {
   local extension
-  for extension in cli curl fpm gd intl mbstring mysql xml zip; do
+  # imagick: WordPress draws PDF page previews with it (infra/pdf-preview.sh).
+  for extension in cli curl fpm gd imagick intl mbstring mysql xml zip; do
     printf 'php%s-%s\n' "$1" "$extension"
   done
 }

@@ -231,8 +231,8 @@ packages_line() {
   local -a packages=()
   for version in "$@"; do
     packages+=("php${version}-cli" "php${version}-curl" "php${version}-fpm" "php${version}-gd"
-      "php${version}-intl" "php${version}-mbstring" "php${version}-mysql" "php${version}-xml"
-      "php${version}-zip")
+      "php${version}-imagick" "php${version}-intl" "php${version}-mbstring" "php${version}-mysql"
+      "php${version}-xml" "php${version}-zip")
   done
   printf '%s' "${packages[*]}"
 }

@@ -281,6 +281,17 @@ Status adds a `traffic reports` group: the plugin matching the checkout in both 
 `FYC_OBSERVE_*` names in each site's `.env` (missing warns: the reports aren't set up), and on
 production the email cron file.
 
+**PDF page previews.** On staging and production, `infra/pdf-preview.sh` installs Ghostscript and
+copies the must-use plugin `pdf-preview/wp-plugin/fyc-pdf-preview/` into each WordPress site's
+`web/app/mu-plugins/fyc-pdf-preview/`, the same way as the traffic reports plugin. PHP's `imagick`
+extension is one of the PHP packages below. The plugin draws page 1 of each uploaded PDF as an
+image after the upload, so the themes' In Depth Read tiles show it without loading the PDF
+([`pdf-preview/README.md`](../pdf-preview/README.md)). After the first converge with the
+plugin, run its backfill once per site.
+
+Status adds a `PDF previews` group: the plugin matching the checkout in both sites, Ghostscript's
+version, and each site's PHP reading PDF through Imagick.
+
 **PHP per site.** `infra/cloud-init.sh` sets `RSVP_PHP_VERSION`, `AMPAS_PHP_VERSION`,
 `GUILDS_PHP_VERSION` and `PHP_CLI_VERSION`. `infra/php-sites.sh` derives the rest from them:
 
