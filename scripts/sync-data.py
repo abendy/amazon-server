@@ -10,16 +10,19 @@ For each site, in order:
   2. Dumps the source database through an SSH tunnel to the instance (the managed database is
      only reachable from it) with a disposable MySQL 8.0.45 client container, the servers' own
      version. RSVP copies every table's structure; its rows depend on --attendees:
-       none (default)  no rows from attendees and cancellations.
-       masked          attendee rows with names, emails, guest names and stored messages
-                       replaced inside the source query, so real values never reach disk or
-                       the target. Each email maps to a-<hash>@example.invalid, the hash keyed
-                       per run, so one person keeps one address within a copy.
-       real            real attendee rows. The mini only, after warnings and two prompts.
-     Outside real, the staff mailboxes (screenings.rsvp_email, cities.rsvp_email,
-     movies.reply_to_email) are masked the same way (staff-<hash>@example.invalid). Admin users
-     keep their real addresses so they can log in. ci_sessions, login_attempts and audit_log
-     never copy rows (the audit log holds deleted attendees' names and emails).
+       none (default)  no rows from attendees, cancellations and waitlist.
+       masked          attendee and waitlist rows with names, emails, guest names and stored
+                       messages replaced inside the source query, so real values never reach
+                       disk or the target. Each email maps to a-<hash>@example.invalid, the
+                       hash keyed per run, so one person keeps one address within a copy.
+       real            real attendee and waitlist rows. The mini only, after warnings and two
+                       prompts.
+     Outside real, the staff mailboxes (screenings.rsvp_email, screenings.reply_to_email,
+     cities.rsvp_email, movies.reply_to_email) are masked the same way
+     (staff-<hash>@example.invalid). Admin users keep their real addresses so they can log in.
+     ci_sessions, login_attempts and audit_log never copy rows (the audit log holds deleted
+     attendees' names and emails). A table or column newer than the source's schema is skipped
+     and logged; any other one named here must exist in the source, or nothing is copied.
   3. Replaces each target database with the dump. Every target table is dropped first, so the
      target ends as an exact copy. A local WordPress import also becomes the site's re-seed copy
      (_db/<name>.sql). WordPress targets then drop the titles-catalog transient.
@@ -84,12 +87,20 @@ ATTENDEE_MASKS = {
     "attendees": {"first_name": "guest", "last_name": "row_id", "email": "attendee_email",
                   "guest_names": "blank", "emailMsg": "blank"},
     "cancellations": {"email": "attendee_email", "emailMsg": "blank"},
+    "waitlist": {"first_name": "guest", "last_name": "row_id", "email": "attendee_email"},
 }
-# Staff and publicist mailboxes: email-only RSVP addresses and per-movie reply-to.
+# Staff and publicist mailboxes: email-only RSVP addresses, and per-movie and per-screening
+# reply-to.
 STAFF_MASKS = {
-    "screenings": {"rsvp_email": "staff_email"},
+    "screenings": {"rsvp_email": "staff_email", "reply_to_email": "staff_email"},
     "cities": {"rsvp_email": "staff_email"},
     "movies": {"reply_to_email": "staff_email"},
+}
+# Tables and columns newer than production's RSVP schema; an empty list is the whole table. The
+# copy skips one the source lacks. Every other table and masked column named above must exist, so
+# a rename stops the copy instead of leaving the data unmasked.
+RSVP_MAY_BE_ABSENT: Dict[str, List[str]] = {
+    "audit_log": [], "waitlist": [], "screenings": ["reply_to_email"],
 }
 INSERT_BATCH = 500
 TITLES_CACHE_SQL = (
@@ -340,24 +351,39 @@ def sql_literal(value: object) -> str:
     return f"'{escaped}'"
 
 
+def source_query(creds: Creds, port: int, sql: str) -> List[str]:
+    """Run one query on the source through the tunnel; return its output lines."""
+    with tempfile.TemporaryFile() as taken:
+        tunnel_client(["mysql", "-N", "--raw", "--default-character-set=utf8mb4",
+                       "-e", sql], creds, port, stdout=taken)
+        taken.seek(0)
+        return taken.read().decode("utf-8").splitlines()
+
+
+def source_schema(creds: Creds, port: int) -> Dict[str, List[str]]:
+    """Return the source database's tables and each one's columns, in column order."""
+    schema: Dict[str, List[str]] = {}
+    lines = source_query(creds, port, "SELECT table_name, column_name FROM"
+                         " information_schema.columns WHERE table_schema = DATABASE()"
+                         " ORDER BY table_name, ordinal_position")
+    for line in lines:
+        table, column = line.split("\t")
+        schema.setdefault(table, []).append(column)
+    return schema
+
+
 def export_masked(
     creds: Creds, port: int, table: str, masks: Dict[str, str], key: str, handle: IO[bytes],
 ) -> int:
     """Write a table's rows as INSERTs, masked inside the source query; return the row count."""
-    def query(sql: str) -> List[str]:
-        with tempfile.TemporaryFile() as taken:
-            tunnel_client(["mysql", "-N", "--raw", "--default-character-set=utf8mb4",
-                           "-e", sql], creds, port, stdout=taken)
-            taken.seek(0)
-            return taken.read().decode("utf-8").splitlines()
-
-    columns = query("SELECT column_name FROM information_schema.columns WHERE table_schema ="
-                    f" DATABASE() AND table_name = '{table}' ORDER BY ordinal_position")
+    columns = source_query(creds, port, "SELECT column_name FROM information_schema.columns"
+                           f" WHERE table_schema = DATABASE() AND table_name = '{table}'"
+                           " ORDER BY ordinal_position")
     unknown = sorted(set(masks) - set(columns))
     if unknown:
         raise RuntimeError(f"{table}: masked columns not found: {unknown}")
     selects = [mask_expression(masks[c], c, key) if c in masks else f"`{c}`" for c in columns]
-    rows = query(f"SELECT JSON_ARRAY({', '.join(selects)}) FROM `{table}`")
+    rows = source_query(creds, port, f"SELECT JSON_ARRAY({', '.join(selects)}) FROM `{table}`")
     names = ", ".join(f"`{c}`" for c in columns)
     for start in range(0, len(rows), INSERT_BATCH):
         values = []
@@ -383,6 +409,40 @@ def rsvp_structure_only(attendees: str) -> List[str]:
     return RSVP_TRANSIENT + ([] if attendees in ("masked", "real") else list(ATTENDEE_MASKS))
 
 
+def rsvp_plan(
+    attendees: str, schema: Dict[str, List[str]],
+) -> Tuple[List[str], Dict[str, Dict[str, str]], List[str]]:
+    """Fit the RSVP copy to the source's schema.
+
+    Return the tables that copy structure only, the masks per table, and what was skipped: each
+    table or column of RSVP_MAY_BE_ABSENT the source lacks. Anything else it lacks raises.
+    """
+    skipped: List[str] = []
+    missing: List[str] = []
+
+    def has_table(table: str) -> bool:
+        if table in schema:
+            return True
+        (skipped if RSVP_MAY_BE_ABSENT.get(table) == [] else missing).append(table)
+        return False
+
+    structure_only = [table for table in rsvp_structure_only(attendees) if has_table(table)]
+    masks: Dict[str, Dict[str, str]] = {}
+    for table, columns in rsvp_masks(attendees).items():
+        if not has_table(table):
+            continue
+        found = {column: kind for column, kind in columns.items() if column in schema[table]}
+        for column in columns.keys() - found.keys():
+            optional = column in RSVP_MAY_BE_ABSENT.get(table, [])
+            (skipped if optional else missing).append(f"{table}.{column}")
+        if found:
+            masks[table] = found
+    if missing:
+        raise RuntimeError(f"rsvp: the source lacks {sorted(missing)}; a renamed table or column"
+                           " would copy unmasked, so nothing was copied")
+    return structure_only, masks, sorted(skipped)
+
+
 def dump_source(remote: Remote, site: Site, out: Path, attendees: str) -> None:
     """Dump a site's source database; RSVP holds back or masks rows per the attendees mode."""
     creds = remote_creds(remote, site)
@@ -391,8 +451,10 @@ def dump_source(remote: Remote, site: Site, out: Path, attendees: str) -> None:
             if site.wordpress:
                 tunnel_client(["mysqldump", *DUMP_FLAGS], creds, port, stdout=handle)
                 return
-            masks = rsvp_masks(attendees)
-            apart = rsvp_structure_only(attendees) + list(masks)
+            structure_only, masks, skipped = rsvp_plan(attendees, source_schema(creds, port))
+            for name in skipped:
+                log(f"        {site.name}: {name} is not in the source, skipped")
+            apart = structure_only + list(masks)
             ignore = [f"--ignore-table={creds.name}.{table}" for table in apart]
             tunnel_client(["mysqldump", *DUMP_FLAGS, *ignore], creds, port, stdout=handle)
             tunnel_client(["mysqldump", *DUMP_FLAGS, "--no-data"], creds, port,
