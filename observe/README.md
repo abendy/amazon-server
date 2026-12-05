@@ -268,8 +268,9 @@ PATH=/abs/path/to/python/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin
 0 2 * * 1 python3 /abs/path/_server/observe/run.py report >> /abs/path/observe-data/cron.log 2>&1 && python3 /abs/path/_server/observe/run.py upload >> /abs/path/observe-data/cron.log 2>&1
 ```
 
-Cron reads these times in the devbox's local time zone. Install the lines with
-`crontab - < file`, after `crontab -l` shows what is already there.
+Cron reads these times in the devbox's local time zone. Production's email job checks the
+bucket every hour on Mondays and Tuesdays (UTC), so these times need not line up with it.
+Install the lines with `crontab - < file`, after `crontab -l` shows what is already there.
 
 A first collect of two weeks takes about nine minutes, mostly waiting on Logs Insights. Later
 runs read only today and any unfinished day.

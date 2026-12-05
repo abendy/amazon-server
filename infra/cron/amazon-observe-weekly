@@ -2,13 +2,15 @@
 # /etc/cron.d/amazon-observe-weekly on production only (observe_install_cron in
 # infra/observe.sh), once the traffic reports plugin is in both site checkouts.
 # Change it here and converge, not on the instance.
-# The weekly traffic summary email: Mondays at 03:00 UTC, an hour after the
-# devbox uploads the week's report. One line per site; each site mails its own
+# The weekly traffic summary email. The send runs every hour on Mondays and
+# Tuesdays (UTC) and mails once the bucket holds a new week's report, so it
+# does not depend on the hour the devbox uploads. Tuesday covers a Monday
+# upload that went up late. One line per site; each site mails its own
 # subscribers, at most once per week, and only when WP_ENV is production.
 # Runs as www-data, which reads each site's .env.
 # AMPAS_PHP_BIN and GUILDS_PHP_BIN are each site's configured PHP version
 # (AMPAS_PHP_VERSION and GUILDS_PHP_VERSION in cloud-init.sh).
 # The script keeps no log of its own, so its normal and error lines both go to
 # syslog, tagged amazon-observe-weekly.
-0 3 * * 1 www-data ${AMPAS_PHP_BIN} /var/www/html/amazon-studios-ampas/web/app/mu-plugins/fyc-observe/bin/send-weekly.php 2>&1 | logger -t amazon-observe-weekly
-0 3 * * 1 www-data ${GUILDS_PHP_BIN} /var/www/html/amazon-studios-guilds/web/app/mu-plugins/fyc-observe/bin/send-weekly.php 2>&1 | logger -t amazon-observe-weekly
+0 * * * 1,2 www-data ${AMPAS_PHP_BIN} /var/www/html/amazon-studios-ampas/web/app/mu-plugins/fyc-observe/bin/send-weekly.php 2>&1 | logger -t amazon-observe-weekly
+0 * * * 1,2 www-data ${GUILDS_PHP_BIN} /var/www/html/amazon-studios-guilds/web/app/mu-plugins/fyc-observe/bin/send-weekly.php 2>&1 | logger -t amazon-observe-weekly

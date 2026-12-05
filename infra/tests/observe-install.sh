@@ -4,8 +4,8 @@
 # infra/converge.sh status). Checks:
 #   1. the cron file, rendered the way observe_install_cron renders it
 #      (envsubst of AMPAS_PHP_BIN and GUILDS_PHP_BIN only): one line per site,
-#      Mondays 03:00, as www-data, that site's PHP and send script, all output
-#      to syslog under amazon-observe-weekly;
+#      hourly on Mondays and Tuesdays, as www-data, that site's PHP and send
+#      script, all output to syslog under amazon-observe-weekly;
 #   2. cloud-init.sh sources the installer and calls both steps, after the
 #      encode review tool and after the RSVP crons;
 #   3. observe_converge copies the plugin into both sites with --delete, owned
@@ -52,7 +52,7 @@ for site in ampas guilds; do
   read -r -a f <<< "$line"
   want_php='/usr/bin/php8.4'
   [[ "$site" == ampas ]] && want_php='/usr/bin/php8.3'
-  check "${site}: Mondays at 03:00" "${f[0]:-} ${f[1]:-} ${f[2]:-} ${f[3]:-} ${f[4]:-}" '0 3 * * 1'
+  check "${site}: hourly on Mondays and Tuesdays" "${f[0]:-} ${f[1]:-} ${f[2]:-} ${f[3]:-} ${f[4]:-}" '0 * * * 1,2'
   check "${site}: as www-data" "${f[5]:-}" 'www-data'
   check "${site}: its own PHP version" "${f[6]:-}" "$want_php"
   check "${site}: its send script, all output to syslog" "${f[*]:7}" \

@@ -768,10 +768,11 @@ each run from `/etc/amazon-server.reminder-ping-url`, which lives only on the in
 it the job runs as before and pings nothing. Setup, proof, and the alert test are in
 [`docs/HEALTHCHECKS.md`](../docs/HEALTHCHECKS.md).
 
-**Traffic report email (production only).** On Mondays at 03:00 UTC each WordPress site mails
-the latest weekly "what moved" summary to its administrators who subscribed on **Dashboard → FYC
-traffic**. The job runs an hour after the devbox uploads the week's report. A missed week is
-harmless: the screen and the widget still show it.
+**Traffic report email (production only).** Each WordPress site mails the latest weekly "what
+moved" summary to its administrators who subscribed on **Dashboard → FYC traffic**. The job runs
+every hour on Mondays and Tuesdays (UTC) and sends once the bucket holds a new week's report, so
+it does not depend on the hour the devbox uploads. Tuesday covers a Monday upload that went up
+late. A missed week is harmless: the screen and the widget still show it.
 
 Converge installs `infra/cron/amazon-observe-weekly` as `/etc/cron.d/amazon-observe-weekly`
 (root, 0644) only on production, and only once
@@ -790,7 +791,7 @@ prints a traffic-report-cron warning and leaves any existing file as it is. Each
 
 The script keeps no log of its own, so its output goes to syslog:
 `journalctl -t amazon-observe-weekly`. A line per site names the week and the counts, never an
-address.
+address. Most runs have nothing new and log one "not sending" line per site.
 
 ### 6. Switch the origin to the new instance
 
